@@ -39,7 +39,14 @@ typedef struct mount {
 } mount_t;
 
 
-/* Contraseña de aplicación: solo vale para SFTP/FTP.  Se guarda su hash. */
+/* Contraseña de aplicación.  Se guarda solo su hash (con sal), nunca el
+   texto.  Cada una vale para una sola cosa (scope):
+     CFG_APPPW_SFTP       SFTP y FTP
+     CFG_APPPW_DOWNLOADS  APIs de descarga de los módulos (Radarr, Sonarr…
+                          hablando con ps5torrent / nzb); sin 2FA.
+   Ninguna vale para entrar en la web. */
+#define CFG_APPPW_SFTP      0
+#define CFG_APPPW_DOWNLOADS 1
 typedef struct apppw {
   char      id[9];
   char      label[CFG_APPPW_LABEL+1];
@@ -47,6 +54,7 @@ typedef struct apppw {
   char      hash[65];
   long long created;
   long long used;
+  int       scope;
 } apppw_t;
 
 
@@ -175,8 +183,13 @@ int  cfg_update_settings(const settings_t *s, char *err, size_t errlen);
 
 /* Como cfg_authenticate, para SFTP y FTP: acepta las contraseñas de
    aplicación y, si el usuario tiene la verificación en dos pasos, SOLO
-   esas.  *VIA_APP queda a 1 si entró con una contraseña de aplicación. */
+   esas.  *VIA_APP queda a 1 si entró con una contraseña de aplicación.
+   Solo valen las contraseñas de aplicación de SFTP/FTP. */
 int  cfg_authenticate_service(const char *name, const char *pass, user_t *out, int *via_app);
+/* Para las APIs de descarga de los módulos: 0 si PASS es una contraseña de
+   aplicación «para descargas» de NAME (usuario activo).  La contraseña
+   normal no vale y no se pide 2FA. */
+int  cfg_authenticate_downloads(const char *name, const char *pass, user_t *out);
 
 /* Verificación en dos pasos. */
 int  cfg_totp_enabled(const user_t *u);
@@ -195,7 +208,7 @@ int  cfg_totp_new_codes(const char *name, char codes[CFG_RCODES][CFG_RCODE_LEN+2
 /* Huella corta del secreto actual (para invalidar «recordar dispositivo»). */
 void cfg_totp_tag(const user_t *u, char out[17]);
 /* Contraseñas de aplicación. */
-int  cfg_apppw_add(const char *name, const char *label, char pass_out[CFG_APPPW_LEN+4],
+int  cfg_apppw_add(const char *name, const char *label, int scope, char pass_out[CFG_APPPW_LEN+4],
                    char id_out[9], char *err, size_t errlen);
 int  cfg_apppw_delete(const char *name, const char *id, char *err, size_t errlen);
 

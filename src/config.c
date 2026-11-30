@@ -478,6 +478,7 @@ load_file(const char *path) {
       snprintf(a->hash, sizeof(a->hash), "%s", fld[5]);
       a->created = n >= 7 ? atoll(fld[6]) : 0;
       a->used = n >= 8 ? atoll(fld[7]) : 0;
+      a->scope = n >= 9 && atoi(fld[8]) == CFG_APPPW_DOWNLOADS ? CFG_APPPW_DOWNLOADS : CFG_APPPW_SFTP;
     } else if(!strcmp(fld[0], "email") && n >= 3) {
       user_t *u = cfg_find_user_locked(fld[1]);
       if(u && cfg_valid_email(fld[2])) snprintf(u->email, sizeof(u->email), "%s", fld[2]);
@@ -570,8 +571,8 @@ cfg_save_locked(void) {
     for(int j=0; j<u->nrcodes; j++) fprintf(f, "rcode\t%s\t%s\n", u->name, u->rcodes[j]);
     for(int j=0; j<u->napppw; j++) {
       const apppw_t *a = &u->apppw[j];
-      fprintf(f, "apppw\t%s\t%s\t%s\t%s\t%s\t%lld\t%lld\n", u->name, a->id, a->label,
-              a->salt, a->hash, a->created, a->used);
+      fprintf(f, "apppw\t%s\t%s\t%s\t%s\t%s\t%lld\t%lld\t%d\n", u->name, a->id, a->label,
+              a->salt, a->hash, a->created, a->used, a->scope);
     }
   }
   for(int i=0; i<g_nlinks; i++) {
@@ -1790,7 +1791,7 @@ valid_label(const char *s) {
 
 
 int
-cfg_apppw_add(const char *name, const char *label, char pass_out[CFG_APPPW_LEN+4],
+cfg_apppw_add(const char *name, const char *label, int scope, char pass_out[CFG_APPPW_LEN+4],
               char id_out[9], char *err, size_t errlen) {
   char pass[CFG_APPPW_LEN + 1];
   apppw_t a;
@@ -1804,6 +1805,7 @@ cfg_apppw_add(const char *name, const char *label, char pass_out[CFG_APPPW_LEN+4
   cfg_random_hex(a.id, 4);
   cfg_random_hex(a.salt, 8);
   snprintf(a.label, sizeof(a.label), "%s", label);
+  a.scope = scope == CFG_APPPW_DOWNLOADS ? CFG_APPPW_DOWNLOADS : CFG_APPPW_SFTP;
   random_code(pass, CFG_APPPW_LEN, 0);
   sha256_hex("ps5nas-app", a.salt, pass, a.hash);
   a.created = (long long)time(NULL);
@@ -1858,40 +1860,66 @@ cfg_apppw_delete(const char *name, const char *id, char *err, size_t errlen) {
 }
 
 
-int
-cfg_authenticate_service(const char *name, const char *pass, user_t *out, int *via_app) {
-  user_t u;
+/* Índice de la contraseña de aplicación de U (del tipo SCOPE) que coincide
+   con PASS, o -1.  Si coincide, anota cuándo se usó (como mucho una
+   escritura por hora). */
+static int
+apppw_match(const char *name, const user_t *u, const char *pass, int scope) {
   char norm[CFG_APPPW_LEN + 8];
   int match = -1;
 
-  if(via_app) *via_app = 0;
-  if(cfg_get_user(name, &u)) {
-    cfg_authenticate(name, pass, NULL);   /* mismo tiempo que si existiera */
-    return -1;
-  }
-  if(u.enabled && normalize_code(pass, norm, sizeof(norm), 0) == CFG_APPPW_LEN) {
-    for(int i=0; i<u.napppw; i++) {
+  if(u->enabled && normalize_code(pass, norm, sizeof(norm), 0) == CFG_APPPW_LEN) {
+    for(int i=0; i<u->napppw; i++) {
       char h[65];
-      sha256_hex("ps5nas-app", u.apppw[i].salt, norm, h);
-      if(cfg_consttime_eq(h, u.apppw[i].hash)) match = i;
+      sha256_hex("ps5nas-app", u->apppw[i].salt, norm, h);
+      if(cfg_consttime_eq(h, u->apppw[i].hash) && u->apppw[i].scope == scope) match = i;
     }
   }
   memset(norm, 0, sizeof(norm));
 
   if(match >= 0) {
     long long now = (long long)time(NULL);
-    if(now - u.apppw[match].used > 3600) {
-      /* La última vez que se usó (como mucho una escritura por hora). */
+    if(now - u->apppw[match].used > 3600) {
       cfg_lock();
       user_t *p = cfg_find_user_locked(name);
       for(int i=0; p && i<p->napppw; i++) {
-        if(!strcmp(p->apppw[i].id, u.apppw[match].id)) {
+        if(!strcmp(p->apppw[i].id, u->apppw[match].id)) {
           p->apppw[i].used = now;
           cfg_save_locked();
         }
       }
       cfg_unlock();
     }
+  }
+  return match;
+}
+
+
+int
+cfg_authenticate_downloads(const char *name, const char *pass, user_t *out) {
+  user_t u;
+  if(cfg_get_user(name, &u)) {
+    char h[65];
+    sha256_hex("ps5nas-app", "0000000000000000", pass, h);   /* mismo tiempo que si existiera */
+    return -1;
+  }
+  int ok = apppw_match(name, &u, pass, CFG_APPPW_DOWNLOADS) >= 0;
+  if(ok && out) memcpy(out, &u, sizeof(u));
+  memset(&u, 0, sizeof(u));
+  return ok ? 0 : -1;
+}
+
+
+int
+cfg_authenticate_service(const char *name, const char *pass, user_t *out, int *via_app) {
+  user_t u;
+
+  if(via_app) *via_app = 0;
+  if(cfg_get_user(name, &u)) {
+    cfg_authenticate(name, pass, NULL);   /* mismo tiempo que si existiera */
+    return -1;
+  }
+  if(apppw_match(name, &u, pass, CFG_APPPW_SFTP) >= 0) {
     if(out) memcpy(out, &u, sizeof(u));
     if(via_app) *via_app = 1;
     memset(&u, 0, sizeof(u));

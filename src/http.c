@@ -956,7 +956,8 @@ h_me(req_t *r) {
       sb_json_str(&b, cu.apppw[i].id);
       sb_puts(&b, ",\"label\":");
       sb_json_str(&b, cu.apppw[i].label);
-      sb_printf(&b, ",\"created\":%lld,\"used\":%lld}", cu.apppw[i].created, cu.apppw[i].used);
+      sb_printf(&b, ",\"created\":%lld,\"used\":%lld,\"scope\":\"%s\"}", cu.apppw[i].created, cu.apppw[i].used,
+                cu.apppw[i].scope == CFG_APPPW_DOWNLOADS ? "downloads" : "sftp");
     }
     sb_puts(&b, "]");
     memset(&cu, 0, sizeof(cu));
@@ -1203,15 +1204,18 @@ h_me_2fa_codes(req_t *r) {
 
 static int
 h_me_apppw_add(req_t *r) {
-  char pass[256], label[CFG_APPPW_LABEL * 4 + 1], err[256], np[CFG_APPPW_LEN + 4], id[9];
+  char pass[256], label[CFG_APPPW_LABEL * 4 + 1], err[256], np[CFG_APPPW_LEN + 4], id[9], scope[16];
   if(read_body(r)) return send_err(r, 400, "Petición no válida");
   get_param(r->body, "pass", pass, sizeof(pass));
   get_param(r->body, "label", label, sizeof(label));
+  get_param(r->body, "scope", scope, sizeof(scope));
+  int sc = !strcmp(scope, "downloads") ? CFG_APPPW_DOWNLOADS : CFG_APPPW_SFTP;
   int pr = check_own_password(r, pass);
   memset(pass, 0, sizeof(pass));
   if(pr) return 0;
-  if(cfg_apppw_add(r->user.name, label, np, id, err, sizeof(err))) return send_err(r, 400, err);
-  LOG_PRINTF("ps5share: '%s' creó una contraseña de aplicación\n", r->user.name);
+  if(cfg_apppw_add(r->user.name, label, sc, np, id, err, sizeof(err))) return send_err(r, 400, err);
+  LOG_PRINTF("ps5share: '%s' creó una contraseña de aplicación (%s)\n", r->user.name,
+             sc == CFG_APPPW_DOWNLOADS ? "descargas" : "SFTP/FTP");
   sb_t b = {0};
   sb_puts(&b, "{\"ok\":true,\"id\":");
   sb_json_str(&b, id);
@@ -2715,6 +2719,8 @@ http_module_key_init(const char *confdir) {
 }
 
 
+static int module_grant(req_t *r, user_t *u, int port);
+
 static int
 h_module_check(req_t *r) {
   char v[16], uname[CFG_NAME_MAX+1];
@@ -2733,11 +2739,19 @@ h_module_check(req_t *r) {
     return send_err(r, 401, "Sesión no válida o caducada");
   }
   crypt_key_wipe(&k);
-  int ok = u.admin;
+  return module_grant(r, &u, port);
+}
+
+
+/* ¿Puede U usar el módulo del puerto PORT?  Los administradores, todos; el
+   resto, si tiene visible en «Apps» una app cuyo destino es ese puerto. */
+static int
+user_has_port(const user_t *u, int port) {
+  int ok = u->admin;
   if(!ok) {
     link_t *vis = calloc(CFG_MAX_LINKS, sizeof(link_t));
-    if(!vis) return send_err(r, 500, "Sin memoria");
-    int n = cfg_links(vis, CFG_MAX_LINKS, &u);
+    if(!vis) return 0;
+    int n = cfg_links(vis, CFG_MAX_LINKS, u);
     for(int i=0; i<n && !ok; i++) {
       const char *t = vis[i].target;
       if(!strncmp(t, "http://", 7) || !strncmp(t, "https://", 8)) continue;
@@ -2745,15 +2759,56 @@ h_module_check(req_t *r) {
     }
     free(vis);
   }
-  if(!ok) {
-    memset(&u, 0, sizeof(u));
+  return ok;
+}
+
+
+/* Respuesta común de /api/module/check y /api/module/apppw. */
+static int
+module_grant(req_t *r, user_t *u, int port) {
+  if(!user_has_port(u, port)) {
+    memset(u, 0, sizeof(*u));
     return send_err(r, 403, "Solo para administradores");
   }
   char hdr[160];
   snprintf(hdr, sizeof(hdr), "X-PS5NAS-User: %s\r\nX-PS5NAS-Admin: %d\r\nCache-Control: no-store\r\n",
-           u.name, u.admin ? 1 : 0);
-  memset(&u, 0, sizeof(u));
+           u->name, u->admin ? 1 : 0);
+  memset(u, 0, sizeof(*u));
   return send_body(r, 204, "text/plain", "", 0, hdr);
+}
+
+
+/* POST /api/module/apppw (user, pass, port): para que ps5torrent y el módulo
+   nzb dejen entrar a Radarr, Sonarr… con una contraseña de aplicación «para
+   descargas».  Solo la usan los módulos de la consola (clave entre módulos);
+   no crea sesión ni vale para nada más.  Límite de intentos por usuario. */
+static int
+h_module_apppw(req_t *r) {
+  char user[CFG_NAME_MAX+1], pass[256], v[16];
+  user_t u;
+  if(strlen(g_modkey) != 64 || !cfg_consttime_eq(r->mod_hdr, g_modkey))
+    return send_err(r, 403, "Solo para los módulos de la consola");
+  if(read_body(r)) return send_err(r, 400, "Petición no válida");
+  get_param(r->body, "user", user, sizeof(user));
+  get_param(r->body, "pass", pass, sizeof(pass));
+  get_param(r->body, "port", v, sizeof(v));
+  int port = atoi(v);
+  if(port <= 0 || port > 65535 || !user[0]) { memset(pass, 0, sizeof(pass)); return send_err(r, 400, "Petición no válida"); }
+
+  /* el límite de intentos va por usuario (todas las peticiones llegan de 127.0.0.1) */
+  uint32_t key = 2166136261u;
+  for(const char *p = "apppw:"; *p; p++) key = (key ^ (uint8_t)*p) * 16777619u;
+  for(const char *p = user; *p; p++) key = (key ^ (uint8_t)*p) * 16777619u;
+  key |= 1;
+  if(rl_blocked(key)) { memset(pass, 0, sizeof(pass)); return send_err(r, 429, "Demasiados intentos. Espera unos minutos."); }
+  int bad = cfg_authenticate_downloads(user, pass, &u);
+  memset(pass, 0, sizeof(pass));
+  if(bad) {
+    rl_fail(key);
+    return send_err(r, 401, "No es una contraseña de aplicación para descargas de ese usuario");
+  }
+  rl_clear(key);
+  return module_grant(r, &u, port);
 }
 
 
@@ -2830,6 +2885,7 @@ static const route_t routes[] = {
   {"POST", "/api/admin/spotify/disconnect", h_spotify_disconnect, 2},
   {"GET",  "/api/admin/fan",            h_fan_get,             2},
   {"GET",  "/api/module/check",         h_module_check,        0},
+  {"POST", "/api/module/apppw",         h_module_apppw,        0},
   {"POST", "/api/admin/fan",            h_fan_settings,        2},
 };
 

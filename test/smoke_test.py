@@ -1058,6 +1058,69 @@ try:
     check(False, "borrada la contraseña de aplicación, deja de valer")
 except paramiko.AuthenticationException:
     check(True, "borrada la contraseña de aplicación, deja de valer")
+
+# --- contraseñas de aplicación para descargas (Radarr, Sonarr… -> ps5torrent / nzb) ---
+MODKEY = open(BASE + "/conf/module.key").read().strip()
+def modapppw(user, pw, port, key=None):
+    w = Web()
+    return w.req("POST", "/api/module/apppw", {"user": user, "pass": pw, "port": str(port)},
+                 headers={"X-PS5NAS-Module": key if key is not None else MODKEY})
+s, j, _ = admin.req("POST", "/api/admin/link", {"name": "Torrents PS5", "target": "8096", "all": "0", "users": "tfa"})
+check(s == 200, "app «Torrents PS5» (8096) solo para tfa")
+s, j, _ = t2.req("POST", "/api/me/apppw", {"label": "Radarr", "scope": "downloads", "pass": "tfapass1"})
+dp = j.get("password", "")
+check(s == 200 and len(dp) == 19, "contraseña de aplicación para descargas creada")
+s, j, _ = t2.req("POST", "/api/me/apppw", {"label": "Portátil", "pass": "tfapass1"})
+sp = j.get("password", "")
+s, j, _ = t2.req("GET", "/api/me")
+scopes = {a["label"]: a["scope"] for a in j["apppw"]}
+check(scopes == {"Radarr": "downloads", "Portátil": "sftp"}, "la lista dice para qué es cada una")
+check("Radarr" in open(BASE + "/conf/users.conf").read() and dp.replace("-", "") not in open(BASE + "/conf/users.conf").read(),
+      "la de descargas tampoco se guarda en claro")
+s, j, h = modapppw("tfa", dp, 8096)
+check(s == 204 and h.get("X-PS5NAS-User") == "tfa" and h.get("X-PS5NAS-Admin") == "0",
+      "módulo: la de descargas vale (sin código 2FA) y dice el usuario")
+s, j, _ = modapppw("tfa", dp, 4202)
+check(s == 403, "módulo: sin la app de ese puerto, no")
+s, j, _ = modapppw("tfa", dp, 8096, key="0" * 64)
+check(s == 403, "módulo: sin la clave entre módulos, no")
+s, j, _ = modapppw("tfa", sp, 8096)
+check(s == 401, "módulo: la de SFTP no vale para descargas")
+s, j, _ = modapppw("tfa", "tfapass1", 8096)
+check(s == 401, "módulo: la contraseña normal no vale")
+try:
+    sftp_connect("tfa", dp)
+    check(False, "la de descargas no vale para SFTP")
+except paramiko.AuthenticationException:
+    check(True, "la de descargas no vale para SFTP")
+f = ftplib.FTP()
+f.connect(HOST, 2121, timeout=20)
+try:
+    f.login("tfa", dp)
+    check(False, "la de descargas no vale para FTP")
+except ftplib.error_perm:
+    check(True, "la de descargas no vale para FTP")
+f.close()
+s, j, _ = Web().req("POST", "/api/login", {"user": "tfa", "pass": dp})
+check(s == 401, "la de descargas no vale para la web")
+t, sf = sftp_connect("tfa", sp)
+check("Buzon" in sf.listdir("/"), "la de SFTP sigue valiendo para SFTP")
+t.close()
+s, j, _ = t2.req("GET", "/api/me")
+ids = {a["label"]: a["id"] for a in j["apppw"]}
+check([a["used"] > 0 for a in j["apppw"] if a["label"] == "Radarr"] == [True], "se anota el último uso de la de descargas")
+t2.req("POST", "/api/me/apppw/delete", {"id": ids["Radarr"]})
+t2.req("POST", "/api/me/apppw/delete", {"id": ids["Portátil"]})
+s, j, _ = modapppw("tfa", dp, 8096)
+check(s == 401, "módulo: revocada, deja de valer")
+for _ in range(12):
+    s, j, _ = modapppw("tfa", "aaaa-bbbb-cccc-dddd", 8096)
+check(s == 429, "módulo: límite de intentos por usuario")
+s, j, _ = admin.req("GET", "/api/links")
+for l in j.get("links", []):
+    if l["name"] == "Torrents PS5":
+        admin.req("POST", "/api/admin/link/delete", {"id": l["id"]})
+
 s, j, _ = t2.req("POST", "/api/me/2fa/codes", {"pass": "tfapass1", "code": "ABCD-EFGH"})
 check(s == 403, "regenerar códigos exige un código válido")
 s, j, _ = t2.req("POST", "/api/me/2fa/codes", {"pass": "tfapass1", "code": codes[1]})
