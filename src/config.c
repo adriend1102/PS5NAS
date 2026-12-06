@@ -492,6 +492,7 @@ load_file(const char *path) {
       snprintf(l->name, sizeof(l->name), "%s", fld[3]);
       snprintf(l->target, sizeof(l->target), "%s", fld[4]);
       if(n >= 6 && strlen(fld[5]) <= CFG_LINK_SUB) snprintf(l->sub, sizeof(l->sub), "%s", fld[5]);
+      l->open = n >= 7 && atoi(fld[6]) != 0 && l->sub[0];
     } else if(!strcmp(fld[0], "linkuser") && n >= 3) {
       for(int i=0; i<g_nlinks; i++) {
         link_t *l = &g_links[i];
@@ -577,7 +578,8 @@ cfg_save_locked(void) {
   }
   for(int i=0; i<g_nlinks; i++) {
     link_t *l = &g_links[i];
-    fprintf(f, "link\t%s\t%d\t%s\t%s\t%s\n", l->id, l->all, l->name, l->target, l->sub);
+    fprintf(f, "link\t%s\t%d\t%s\t%s\t%s\t%d\n", l->id, l->all, l->name, l->target, l->sub,
+            l->open && l->sub[0]);
     for(int j=0; j<l->nusers; j++) fprintf(f, "linkuser\t%s\t%s\n", l->id, l->users[j]);
   }
 

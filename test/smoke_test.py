@@ -864,6 +864,16 @@ routes2 = json.loads(body)
 check(st == 200 and sorted((a["sub"], a["port"], a.get("host", "")) for a in routes2["apps"])
       == [("chat", 8081, ""), ("machete", 7860, ""), ("media", 8880, "100.79.111.7")],
       "rutas v2: incluye la app del PC con su host de Tailscale")
+s, j, _ = admin.req("POST", "/api/admin/link", {"name": "Jellyfin", "target": "100.79.111.7:8096", "sub": "jellyfin", "open": "1", "all": "1", "users": ""})
+check(s == 200, "publicar una app sin el login de PS5NAS (open)")
+s, j, _ = admin.req("POST", "/api/admin/link", {"name": "Sin sub abierta", "target": "9200", "sub": "", "open": "1", "all": "1", "users": ""})
+s, j, _ = admin.req("GET", "/api/links")
+check(any(l["name"] == "Jellyfin" and l.get("open") is True for l in j["links"])
+      and any(l["name"] == "Sin sub abierta" and l.get("open") is False for l in j["links"]),
+      "«open» se guarda, y sin subdominio no tiene efecto")
+st, body, h, _ = raw("GET", "/api/gate/routes?v=2", {"X-PS5NAS-Gateway": GW})
+r3 = {a["sub"]: a for a in json.loads(body)["apps"]}
+check(r3["jellyfin"].get("open") is True and "open" not in r3["chat"], "rutas v2: «open» solo en la app marcada")
 GWH = {"Accept-Language": "es-ES,es;q=0.9", "X-PS5NAS-Gateway": GW, "X-Forwarded-Proto": "https", "X-Forwarded-Host": "machete.tunas.duckdns.org",
        "X-Forwarded-Uri": "/ver?a=1&b=2", "Host": "machete.tunas.duckdns.org", "X-Forwarded-For": "203.0.113.7"}
 st, body, h, _ = raw("GET", "/api/gate?sub=machete", GWH)

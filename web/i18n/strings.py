@@ -10,6 +10,13 @@ texto en español y su traducción, donde $1, $2... son las partes variables.
 """
 
 STRINGS = [
+    # --- apps: publicar sin el inicio de sesión de PS5NAS ---------------------
+    ("Desde internet,", "From the internet,", "Aus dem Internet"),
+    ("sin", "without", "ohne"),
+    ("el inicio de sesión de PS5NAS", "the PS5NAS sign-in", "die PS5NAS-Anmeldung"),
+    ("Solo para apps que ya piden su propio usuario y contraseña (p. ej. Jellyfin): así funcionan sus apps de móvil y de TV. Cualquiera en internet verá su página de inicio de sesión, y el permiso por usuarios de aquí no se aplica desde fuera.",
+     "Only for apps that already ask for their own user name and password (e.g. Jellyfin): this way their phone and TV apps work. Anyone on the internet will see their sign-in page, and the per-user permission set here does not apply from outside.",
+     "Nur für Apps, die schon nach eigenem Benutzernamen und Passwort fragen (z. B. Jellyfin): So funktionieren ihre Handy- und TV-Apps. Jeder im Internet sieht ihre Anmeldeseite, und die Berechtigung pro Benutzer von hier gilt von außen nicht."),
     # --- inicio, configuración inicial y sesión ---------------------------------
     ("Bienvenido a PS5NAS", "Welcome to PS5NAS", "Willkommen bei PS5NAS"),
     ("Crea la cuenta de administrador. Con ella podrás dar de alta usuarios y decidir a qué carpetas accede cada uno.",

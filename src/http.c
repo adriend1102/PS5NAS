@@ -2130,6 +2130,7 @@ h_gate_routes(req_t *r) {
     sb_puts(&b, "{\"sub\":");
     sb_json_str(&b, ls[i].sub);
     sb_printf(&b, ",\"port\":%d", port);
+    if(ls[i].open) sb_puts(&b, ",\"open\":true");  /* la pasarela no pide el login de PS5NAS */
     if(host[0]) {
       sb_puts(&b, ",\"host\":");
       sb_json_str(&b, host);
@@ -2162,7 +2163,8 @@ h_links(req_t *r) {
     sb_json_str(&b, ls[i].sub);
     if(r->user.admin) {
       /* Solo el administrador ve a quién se muestra cada acceso. */
-      sb_printf(&b, ",\"all\":%s,\"users\":[", ls[i].all ? "true" : "false");
+      sb_printf(&b, ",\"all\":%s,\"open\":%s,\"users\":[", ls[i].all ? "true" : "false",
+                ls[i].open ? "true" : "false");
       for(int j=0; j<ls[i].nusers; j++) {
         if(j) sb_puts(&b, ",");
         sb_json_str(&b, ls[i].users[j]);
@@ -2210,6 +2212,8 @@ h_admin_link(req_t *r) {
     }
     memcpy(l->sub, sub, strlen(sub) + 1);
   }
+  get_param(r->body, "open", tmp, sizeof(tmp));
+  l->open = !strcmp(tmp, "1") && l->sub[0];
   users[0] = 0;
   get_param(r->body, "users", users, CFG_MAX_USERS * (CFG_NAME_MAX + 2) + 1);
   for(char *save = NULL, *t = strtok_r(users, ",", &save); t; t = strtok_r(NULL, ",", &save)) {

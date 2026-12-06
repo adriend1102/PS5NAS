@@ -129,6 +129,8 @@ typedef struct link {
   char target[CFG_LINK_TARGET+1];      /* "8080", "8080/ruta" o "http(s)://..." */
   int  all;                            /* la ven todos los usuarios */
   char sub[CFG_LINK_SUB+1];            /* subdominio en la pasarela ("" = sin acceso público) */
+  int  open;                           /* en la pasarela, sin el inicio de sesión de PS5NAS
+                                          (la app tiene el suyo; p. ej. Jellyfin y sus apps) */
   int  nusers;                         /* si no, solo estos */
   char users[CFG_MAX_USERS][CFG_NAME_MAX+1];
 } link_t;

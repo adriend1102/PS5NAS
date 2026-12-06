@@ -175,20 +175,24 @@ tmp=$(mktemp)
   echo "		flush_interval -1"
   echo "	}"
   echo "}"
-  echo "$routes" | jq -r '.apps[] | "\(.sub) \(.port) \(.host // "")"' | while read -r sub port host; do
+  echo "$routes" | jq -r '.apps[] | "\(.sub) \(.port) \(.host // "-") \(if .open == true then 1 else 0 end)"' | while read -r sub port host open; do
     [[ "$sub" =~ ^[a-z0-9-]+$ && "$port" =~ ^[0-9]+$ ]] || continue
     # Apps de otro equipo de la red de Tailscale (p. ej. un PC); si no, la PS5.
     target=$PS5
-    if [ -n "$host" ]; then
+    if [ "$host" != "-" ] && [ -n "$host" ]; then
       [[ "$host" =~ ^100\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
       target=$host
     fi
     echo
     echo "$sub.$DOMAIN {"
-    echo "	forward_auth $PS5:$HTTP_PORT {"
-    echo "		uri /api/gate?sub=$sub"
-    echo "		header_up X-PS5NAS-Gateway $SECRET"
-    echo "	}"
+    # «open»: la app tiene su propio inicio de sesión (p. ej. Jellyfin y sus
+    # apps de móvil/TV, que no pueden pasar por el login web de PS5NAS).
+    if [ "$open" != 1 ]; then
+      echo "	forward_auth $PS5:$HTTP_PORT {"
+      echo "		uri /api/gate?sub=$sub"
+      echo "		header_up X-PS5NAS-Gateway $SECRET"
+      echo "	}"
+    fi
     echo "	reverse_proxy $target:$port {"
     echo "		flush_interval -1"
     echo "	}"
