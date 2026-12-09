@@ -7,9 +7,10 @@
    script antiguo) y solo añade lo que falta: nunca borra nada.
 
    Inicio de sesión: OAuth 2.0 con PKCE (sin secreto de cliente en la
-   consola).  Como Spotify solo admite http://127.0.0.1 como dirección de
-   vuelta, el usuario copia la dirección a la que le lleva el navegador y la
-   pega en el panel.  El token de refresco se guarda cifrado con la clave
+   consola).  Con la pasarela de internet activa, Spotify vuelve solo a
+   https://DOMINIO/spotify/callback y la conexión termina sin hacer nada más;
+   sin ella (Spotify solo admite http con 127.0.0.1), el usuario copia la
+   dirección a la que le lleva el navegador y la pega en el panel.  El token de refresco se guarda cifrado con la clave
    maestra de la consola.
 
    Además, «top M/AAAA»: las canciones más escuchadas de cada mes, contadas
@@ -20,7 +21,8 @@
 
 #include <stddef.h>
 
-#define SPOTIFY_REDIRECT_URI "http://127.0.0.1:8888/callback"
+#define SPOTIFY_REDIRECT_URI "http://127.0.0.1:8888/callback"   /* sin pasarela: pegar a mano */
+#define SPOTIFY_CALLBACK_PATH "/spotify/callback"               /* con pasarela: automático */
 #define SPOTIFY_DEFAULT_DIR  "/mnt/usb0/Adrian/Spotify"
 
 /* Carga CONFDIR/spotify.conf y arranca el hilo de sincronización. */
@@ -38,8 +40,10 @@ int   spotify_configure(const char *client_id, const char *start, const char *mu
 /* Prepara un inicio de sesión y escribe la URL de autorización en OUT. */
 int   spotify_login_url(char *out, size_t outlen, char *err, size_t errlen);
 
-/* Termina el inicio de sesión con la dirección pegada (o solo el código). */
-int   spotify_finish_login(const char *pasted, char *err, size_t errlen);
+/* Termina el inicio de sesión con la dirección pegada (o solo el código) o con
+   la consulta que trae /spotify/callback.  NEED_STATE: exigir el «state» del
+   último intento (obligatorio en la ruta pública). */
+int   spotify_finish_login(const char *pasted, int need_state, char *err, size_t errlen);
 
 void  spotify_request_sync(void);
 void  spotify_disconnect(void);

@@ -13,6 +13,7 @@ class FakeSpotify:
         self.lock = threading.Lock()
         self.challenge = None          # code_challenge del último authorize
         self.requested_scope = ""      # scope pedido en el último authorize
+        self.redirect = "http://127.0.0.1:8888/callback"   # redirect_uri del último authorize
         self.code = "CODE123"
         self.access = None
         self.refresh = None
@@ -154,7 +155,7 @@ class FakeSpotify:
                         ver = f.get("code_verifier", "")
                         ch = base64.urlsafe_b64encode(hashlib.sha256(ver.encode()).digest()).rstrip(b"=").decode()
                         if (f.get("code") != fake.code or ch != fake.challenge or
-                                f.get("redirect_uri") != "http://127.0.0.1:8888/callback" or
+                                f.get("redirect_uri") != fake.redirect or
                                 f.get("client_id") != "abc123"):
                             return self.reply(400, {"error": "invalid_grant", "error_description": "Invalid authorization code"})
                         fake.access, fake.refresh = "AT1", "RT1-" + "x" * 120

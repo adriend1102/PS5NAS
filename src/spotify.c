@@ -84,6 +84,7 @@ static struct {
   /* inicio de sesión pendiente */
   char   verifier[80];
   char   state[40];
+  char   redirect[200];    /* dirección de vuelta usada en este intento */
   time_t login_at;
   /* token de acceso (solo en memoria) */
   char   access[512];
@@ -474,12 +475,28 @@ ensure_token(int force, char *err, size_t errlen) {
 }
 
 
+/* Dirección de vuelta: con la pasarela de internet activa, Spotify devuelve el
+   navegador a https://DOMINIO/spotify/callback y PS5NAS termina solo.  Sin
+   ella, la de loopback (el usuario pega la dirección en el panel). */
+static void
+redirect_uri(char *out, size_t outlen) {
+  char dom[128];
+  cfg_lock();
+  const settings_t *st = cfg_settings();
+  snprintf(dom, sizeof(dom), "%s", st->gw_enabled ? st->gw_domain : "");
+  cfg_unlock();
+  if(dom[0]) snprintf(out, outlen, "https://%s" SPOTIFY_CALLBACK_PATH, dom);
+  else snprintf(out, outlen, "%s", SPOTIFY_REDIRECT_URI);
+}
+
+
 int
 spotify_login_url(char *out, size_t outlen, char *err, size_t errlen) {
   static const char CH[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
   uint8_t rnd[64], hash[32];
-  char verifier[65], challenge[64], state[33], cid[160], redir[160];
+  char verifier[65], challenge[64], state[33], cid[160], redir[300], uri[200];
 
+  redirect_uri(uri, sizeof(uri));
   pthread_mutex_lock(&g_lock);
   if(!S.client_id[0]) {
     pthread_mutex_unlock(&g_lock);
@@ -494,13 +511,14 @@ spotify_login_url(char *out, size_t outlen, char *err, size_t errlen) {
   b64url(hash, 32, challenge);
   memcpy(S.verifier, verifier, sizeof(verifier));
   snprintf(S.state, sizeof(S.state), "%s", state);
+  snprintf(S.redirect, sizeof(S.redirect), "%s", uri);
   S.login_at = time(NULL);
   net_urlencode(S.client_id, cid, sizeof(cid));
   pthread_mutex_unlock(&g_lock);
 
   char scopes[200];
   net_urlencode(SP_SCOPES, scopes, sizeof(scopes));
-  net_urlencode(SPOTIFY_REDIRECT_URI, redir, sizeof(redir));
+  net_urlencode(uri, redir, sizeof(redir));
   snprintf(out, outlen, "%s/authorize?client_id=%s&response_type=code&redirect_uri=%s"
            "&code_challenge_method=S256&code_challenge=%s&scope=%s&state=%s",
            accounts_base(), cid, redir, challenge, scopes, state);
@@ -538,8 +556,8 @@ static int fetch_me(char *err, size_t errlen);
 
 
 int
-spotify_finish_login(const char *pasted, char *err, size_t errlen) {
-  char code[1024] = "", state[64] = "", e[128] = "", verifier[80], cid[80];
+spotify_finish_login(const char *pasted, int need_state, char *err, size_t errlen) {
+  char code[1024] = "", state[64] = "", e[128] = "", verifier[80], cid[80], uri[200];
 
   while(*pasted == ' ' || *pasted == '\n' || *pasted == '\r' || *pasted == '\t') pasted++;
   if(!query_value(pasted, "error", e, sizeof(e))) {
@@ -558,9 +576,10 @@ spotify_finish_login(const char *pasted, char *err, size_t errlen) {
 
   pthread_mutex_lock(&g_lock);
   int stale = !S.verifier[0] || time(NULL) - S.login_at > SP_LOGIN_TTL;
-  int bad_state = state[0] && strcmp(state, S.state);
+  int bad_state = (state[0] || need_state) && (!state[0] || strcmp(state, S.state));
   memcpy(verifier, S.verifier, sizeof(verifier));
   memcpy(cid, S.client_id, sizeof(cid));
+  snprintf(uri, sizeof(uri), "%s", S.redirect[0] ? S.redirect : SPOTIFY_REDIRECT_URI);
   pthread_mutex_unlock(&g_lock);
   if(stale) {
     snprintf(err, errlen, "El intento de conexión ha caducado: vuelve a pulsar «Conectar con Spotify»");
@@ -571,10 +590,10 @@ spotify_finish_login(const char *pasted, char *err, size_t errlen) {
     return -1;
   }
 
-  char f_code[1200], f_redir[160], f_cid[160], form[2000];
+  char f_code[1200], f_redir[300], f_cid[160], form[2200];
   int invalid;
   net_urlencode(code, f_code, sizeof(f_code));
-  net_urlencode(SPOTIFY_REDIRECT_URI, f_redir, sizeof(f_redir));
+  net_urlencode(uri, f_redir, sizeof(f_redir));
   net_urlencode(cid, f_cid, sizeof(f_cid));
   snprintf(form, sizeof(form), "grant_type=authorization_code&code=%s&redirect_uri=%s"
            "&client_id=%s&code_verifier=%s", f_code, f_redir, f_cid, verifier);
@@ -1703,13 +1722,18 @@ char *
 spotify_status_json(void) {
   jb_t b = {0};
   struct stat st;
+  char uri[200];
+  redirect_uri(uri, sizeof(uri));
   pthread_mutex_lock(&g_lock);
   int music_ok = !stat(S.music_dir, &st) && S_ISDIR(st.st_mode);
   int connected = S.refresh_enc[0] != 0;
   jb_printf(&b, "{\"client_id\":");
   jb_str(&b, S.client_id);
   jb_printf(&b, ",\"redirect_uri\":");
+  jb_str(&b, uri);
+  jb_printf(&b, ",\"redirect_auto\":%s,\"redirect_manual\":", strcmp(uri, SPOTIFY_REDIRECT_URI) ? "true" : "false");
   jb_str(&b, SPOTIFY_REDIRECT_URI);
+  jb_printf(&b, ",\"login_pending\":%s", S.verifier[0] && time(NULL) - S.login_at <= SP_LOGIN_TTL ? "true" : "false");
   jb_printf(&b, ",\"connected\":%s,\"user\":", connected ? "true" : "false");
   jb_str(&b, S.user_name);
   jb_printf(&b, ",\"start\":\"%04d-%02d\",\"music_dir\":", S.start_ym / 12, S.start_ym % 12 + 1);

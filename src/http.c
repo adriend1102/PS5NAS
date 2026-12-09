@@ -2635,9 +2635,42 @@ h_spotify_finish(req_t *r) {
   char url[4096], err[512];
   if(read_body(r)) return send_err(r, 400, "Petición no válida");
   if(get_param(r->body, "url", url, sizeof(url))) return send_err(r, 400, "Falta la dirección");
-  if(spotify_finish_login(url, err, sizeof(err))) return send_err(r, 400, err);
+  if(spotify_finish_login(url, 0, err, sizeof(err))) return send_err(r, 400, err);
   LOG_PRINTF("ps5share: '%s' conectó la cuenta de Spotify\n", r->user.name);
   return send_ok(r);
+}
+
+
+/* GET /spotify/callback?code=…&state=…  Aquí vuelve el navegador desde
+   Spotify cuando la pasarela está activa.  Es pública (el navegador puede no
+   tener sesión en este dominio): la protege el «state» de un solo uso del
+   último «Conectar», y el código no sirve sin el verificador PKCE, que nunca
+   sale de la consola. */
+static int
+h_spotify_callback(req_t *r) {
+  char err[512], msg[768], html[2048];
+  int de = !strcmp(r->alang, "de"), en = !de && strcmp(r->alang, "es");
+  int ok = !spotify_finish_login(r->query, 1, err, sizeof(err));
+  if(ok) {
+    LOG_PRINTF("ps5share: cuenta de Spotify conectada desde %s\n", SPOTIFY_CALLBACK_PATH);
+  }
+  html_escape(ok ? (de ? "Die Playlists werden jetzt vorbereitet. Du kannst diesen Tab schließen." :
+                    en ? "The playlists are being prepared now. You can close this tab." :
+                         "Ya se están preparando las playlists. Puedes cerrar esta pestaña.") : err,
+              msg, sizeof(msg));
+  int n = snprintf(html, sizeof(html),
+    "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+    "<title>PS5NAS · Spotify</title><style>body{font:16px system-ui,sans-serif;background:#f4f5f7;color:#16181d;"
+    "display:grid;place-items:center;min-height:100vh;margin:0}div{background:#fff;border:1px solid #e3e6ec;"
+    "border-radius:12px;padding:24px;max-width:420px}a{color:#2156d6}</style></head><body><div>"
+    "<h2>%s</h2><p>%s</p><p><a href='/'>%s</a></p></div>%s</body></html>",
+    ok ? (de ? "Spotify verbunden" : en ? "Spotify connected" : "Spotify conectado")
+       : (de ? "Spotify nicht verbunden" : en ? "Spotify not connected" : "Spotify no se ha conectado"),
+    msg, de ? "Zu PS5NAS" : en ? "Go to PS5NAS" : "Ir a PS5NAS",
+    ok ? "<script>try{window.opener&&window.opener.postMessage('ps5nas-spotify','*')}catch(e){}"
+         "setTimeout(function(){try{window.close()}catch(e){}},2500)</script>" : "");
+  if(n < 0 || (size_t)n >= sizeof(html)) n = (int)strlen(html);
+  return send_body(r, ok ? 200 : 400, "text/html; charset=utf-8", html, (size_t)n, "Cache-Control: no-store\r\n");
 }
 
 
@@ -2886,6 +2919,7 @@ static const route_t routes[] = {
   {"POST", "/api/admin/spotify/login",  h_spotify_login,       2},
   {"POST", "/api/admin/spotify/finish", h_spotify_finish,      2},
   {"POST", "/api/admin/spotify/sync",   h_spotify_sync,        2},
+  {"GET",  SPOTIFY_CALLBACK_PATH,       h_spotify_callback,    0},
   {"POST", "/api/admin/spotify/disconnect", h_spotify_disconnect, 2},
   {"GET",  "/api/admin/fan",            h_fan_get,             2},
   {"GET",  "/api/module/check",         h_module_check,        0},

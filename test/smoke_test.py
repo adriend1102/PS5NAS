@@ -1179,8 +1179,10 @@ sp.playlists["otra"] = {"name": "Mis favoritas", "public": True, "uris": []}
 s, j, _ = Web().req("GET", "/api/admin/spotify")
 check(s == 401, "estado de Spotify requiere sesión")
 s, j, _ = admin.req("GET", "/api/admin/spotify")
-check(s == 200 and j["connected"] is False and j["redirect_uri"] == "http://127.0.0.1:8888/callback",
-      "estado inicial: sin conectar y redirect URI de loopback")
+SP_CB = "https://tunas.duckdns.org/spotify/callback"
+check(s == 200 and j["connected"] is False and j["redirect_uri"] == SP_CB and j["redirect_auto"] and
+      j["redirect_manual"] == "http://127.0.0.1:8888/callback",
+      "estado inicial: sin conectar; con la pasarela, vuelta automática a /spotify/callback")
 s, j, _ = admin.req("POST", "/api/admin/spotify/login")
 check(s == 400, "no se puede conectar sin Client ID")
 s, j, _ = admin.req("POST", "/api/admin/spotify/settings", {"client_id": "abc 123"})
@@ -1201,10 +1203,11 @@ url = urllib.parse.urlsplit(j.get("url", ""))
 lq = dict(urllib.parse.parse_qsl(url.query))
 check(s == 200 and url.path == "/authorize" and lq.get("client_id") == "abc123" and
       lq.get("response_type") == "code" and lq.get("code_challenge_method") == "S256" and
-      lq.get("redirect_uri") == "http://127.0.0.1:8888/callback" and "user-library-read" in lq.get("scope", "") and
+      lq.get("redirect_uri") == SP_CB and "user-library-read" in lq.get("scope", "") and
       "playlist-modify-private" in lq.get("scope", "") and len(lq.get("state", "")) == 32 and
       "client_secret" not in j["url"], "URL de autorización PKCE correcta")
 sp.challenge = lq.get("code_challenge")
+sp.redirect = lq.get("redirect_uri")
 sp.requested_scope = lq.get("scope", "")
 check("user-top-read" in sp.requested_scope and "user-read-recently-played" in sp.requested_scope,
       "pide permiso para lo más escuchado")
@@ -1398,6 +1401,31 @@ st = wait_sync(prev)
 check(not st["ok"] and not st["connected"] and "vuelve a conectar" in st["message"], "token revocado: pide volver a conectar")
 s, j, _ = admin.req("POST", "/api/admin/spotify/disconnect")
 check(s == 200, "desconectar")
+
+print("== Spotify: vinculación automática (/spotify/callback)")
+sp.revoked = False
+s, j, _ = admin.req("POST", "/api/admin/spotify/login")
+lq = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(j["url"]).query))
+sp.challenge, sp.redirect = lq["code_challenge"], lq["redirect_uri"]
+s, j, _ = admin.req("GET", "/api/admin/spotify")
+check(j["login_pending"] and not j["connected"], "conexión pendiente tras pulsar «Conectar»")
+anon = Web()
+s, body, _ = anon.req("GET", "/spotify/callback" + q(code="CODE123"), csrf=False, raw=True)
+check(s == 400, "vuelta sin «state» rechazada")
+s, body, _ = anon.req("GET", "/spotify/callback" + q(code="CODE123", state="f" * 32), csrf=False, raw=True)
+check(s == 400 and b"intento anterior" in body, "vuelta con «state» ajeno rechazada")
+s, body, _ = anon.req("GET", "/spotify/callback" + q(code="CODE123", state=lq["state"]), csrf=False, raw=True,
+                      headers={"Accept-Language": "es-ES"})
+check(s == 200 and b"Spotify conectado" in body,
+      "vuelta de Spotify sin sesión: la consola termina la conexión sola")
+s, j, _ = admin.req("GET", "/api/admin/spotify")
+check(j["connected"] and not j["login_pending"], "cuenta conectada sin pegar nada")
+s, body, _ = anon.req("GET", "/spotify/callback" + q(code="CODE123", state=lq["state"]), csrf=False, raw=True)
+check(s == 400, "el «state» solo sirve una vez")
+s, body, _ = anon.req("GET", "/spotify/callback" + q(error="access_denied", state=lq["state"]), csrf=False, raw=True,
+                      headers={"Accept-Language": "en"})
+check(s == 400 and b"Spotify not connected" in body and b"access_denied" in body, "denegado en Spotify: página de error")
+s, j, _ = admin.req("POST", "/api/admin/spotify/disconnect")
 
 print("== Web: ajustes y página")
 s, j, _ = admin.req("POST", "/api/admin/settings", {"pasv_address": "100.64.1.2"})
