@@ -3,14 +3,14 @@
 
   Convierte este Windows en "subnet router" de Tailscale: anuncia la IP de la
   PS5 a tu tailnet, de modo que desde fuera puedas entrar a
-  ftp://192.168.100.208:2121 y http://192.168.100.208:8000 como si estuvieras
+  ftp://192.168.178.100:2121 y http://192.168.178.100:8000 como si estuvieras
   en casa.  El servidor (ps5share) sigue corriendo en la PS5; el Windows solo
   hace de puente, así que tiene que estar encendido.
 
   Ejecutar como administrador, con Tailscale para Windows ya instalado.
 #>
 param(
-  [string]$PS5 = "192.168.100.208",
+  [Parameter(Mandatory = $true)][string]$PS5,
   [switch]$Quitar
 )
 

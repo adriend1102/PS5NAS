@@ -3,11 +3,11 @@
 
   Uso:
     .\enviar-payload.ps1 -Archivo ..\ps5nas.elf
-    .\enviar-payload.ps1 -Archivo .\tailscale.elf -PS5 192.168.100.208
+    .\enviar-payload.ps1 -Archivo .\tailscale.elf -PS5 192.168.178.100
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Archivo,
-  [string]$PS5 = "192.168.100.208",
+  [Parameter(Mandatory = $true)][string]$PS5,
   [int]$Puerto = 9021
 )
 

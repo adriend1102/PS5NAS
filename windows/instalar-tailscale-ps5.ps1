@@ -12,13 +12,13 @@
 
   Uso:
     .\instalar-tailscale-ps5.ps1
-    .\instalar-tailscale-ps5.ps1 -PS5 192.168.100.208
+    .\instalar-tailscale-ps5.ps1 -PS5 192.168.178.100
     .\instalar-tailscale-ps5.ps1 -Repo adriend1102/ps5-tailscale   # usar un fork
     .\instalar-tailscale-ps5.ps1 -Archivo .\tailscale.elf          # un .elf propio
     .\instalar-tailscale-ps5.ps1 -Forzar                           # instalar aunque haya otra
 #>
 param(
-  [string]$PS5 = "192.168.100.208",
+  [Parameter(Mandatory = $true)][string]$PS5,
   [int]$Puerto = 9021,
   [string]$Repo = "holdmysocks/ps5-tailscale",
   [string]$Archivo = "",

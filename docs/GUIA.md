@@ -30,8 +30,8 @@ Törnblom (GPLv3).
  │ Mis archivos → SFTP ps5:2222│  (WireGuard)  │   └► reenvía a 127.0.0.1     │
  └───────────────────────────┘                 │ ps5nas.elf                 │
                                                │   web :8000 · SFTP :2222     │
- En casa: http://192.168.100.208:8000          │   usuarios → carpetas del SSD│
-          sftp 192.168.100.208 puerto 2222     └──────────────────────────────┘
+ En casa: http://192.168.178.100:8000          │   usuarios → carpetas del SSD│
+          sftp 192.168.178.100 puerto 2222     └──────────────────────────────┘
 ```
 
 ## Qué incluye
@@ -71,7 +71,7 @@ aunque se reinicie el servidor. Dura 180 días o hasta que pulses **Salir**.
 
 ```powershell
 cd windows
-.\enviar-payload.ps1 -Archivo ..\ps5nas.elf -PS5 192.168.100.208
+.\enviar-payload.ps1 -Archivo ..\ps5nas.elf -PS5 192.168.178.100
 ```
 
 En la PS5 aparecerá una notificación con las direcciones. La primera vez
@@ -81,7 +81,7 @@ original u otra app que lo lleve dentro (como Machete IA), siguen funcionando.
 
 ### 2. Crear el administrador y los usuarios
 
-Abre `http://192.168.100.208:8000` en el PC o el móvil:
+Abre `http://192.168.178.100:8000` en el PC o el móvil:
 
 1. La primera vez te pide crear la cuenta de **administrador**.
 2. En **Usuarios → Nuevo**: nombre, contraseña y las carpetas a las que tiene
@@ -120,7 +120,7 @@ que ejecuta Tailscale dentro de la PS5 (modo userspace) y publica en tu red
 Tailscale los puertos TCP que estén escuchando en la consola.
 
 ```powershell
-.\instalar-tailscale-ps5.ps1 -PS5 192.168.100.208
+.\instalar-tailscale-ps5.ps1 -PS5 192.168.178.100
 ```
 
 El instalador respeta la versión que ya tenga la consola: si lleva en marcha
@@ -130,7 +130,7 @@ una compilación propia o de un fork (su versión tiene un sufijo, como
 para sustituir lo que haya, `-Forzar`. ps5share solo necesita de Tailscale su
 API local (`http://127.0.0.1:8090/api/status`), que tienen todas las versiones.
 
-En la página de estado de Tailscale (`http://192.168.100.208:8090`):
+En la página de estado de Tailscale (`http://192.168.178.100:8090`):
 
 1. Inicia sesión en tu cuenta de Tailscale.
 2. **Pon una contraseña** a esa página.
@@ -339,7 +339,7 @@ la vea en su lista.
 
 ## Conectarse con SFTP
 
-* Servidor: `192.168.100.208` en casa, o la IP `100.x.y.z` de Tailscale fuera.
+* Servidor: `192.168.178.100` en casa, o la IP `100.x.y.z` de Tailscale fuera.
 * Puerto: **2222**. Usuario y contraseña: los que creaste en la web.
 * La primera vez el cliente te enseña la **huella de la clave** del servidor:
   comprueba que coincide con la de **Ajustes** y acéptala. Si algún día te avisa
@@ -350,7 +350,7 @@ red → SFTP*. Servidor, puerto 2222, usuario y contraseña. Con Tailscale
 activado en el móvil funciona igual desde fuera de casa (usa la IP 100.x).
 
 **PC:** WinSCP o FileZilla (protocolo SFTP, puerto 2222), o desde la terminal
-`sftp -P 2222 usuario@192.168.100.208`.
+`sftp -P 2222 usuario@192.168.178.100`.
 
 Solo se permite SFTP: no hay shell, ni ejecución de comandos, ni reenvío de
 puertos, aunque el usuario tenga contraseña válida.
@@ -586,11 +586,11 @@ red Tailscale:
 
 ```powershell
 # PowerShell como administrador, con Tailscale para Windows instalado
-.\planB-windows-subnet-router.ps1 -PS5 192.168.100.208
+.\planB-windows-subnet-router.ps1 -PS5 192.168.178.100
 ```
 
 Después aprueba la ruta en la consola de Tailscale. Desde fuera usarás
-`http://192.168.100.208:8000` y SFTP a `192.168.100.208`, puerto 2222. El Windows tiene
+`http://192.168.178.100:8000` y SFTP a `192.168.178.100`, puerto 2222. El Windows tiene
 que estar encendido (y sin suspenderse).
 
 ## Compilar la app
@@ -612,7 +612,7 @@ Con el [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) en Linux o WSL:
 ./third_party/fetch.sh          # una vez: wolfSSL v5.9.4, wolfSSH v1.6.0 y cJSON v1.7.19
 export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
 make -f Makefile.ps5            # genera ps5nas.elf
-make -f Makefile.ps5 test PS5_HOST=192.168.100.208   # compila y envía
+make -f Makefile.ps5 test PS5_HOST=192.168.178.100   # compila y envía
 ```
 
 Para probar en Linux sin consola:
