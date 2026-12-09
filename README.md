@@ -4,6 +4,8 @@
 
 # PS5NAS
 
+**Español · [English](README.en.md)**
+
 **Convierte tu PS5 con jailbreak en un NAS multiusuario: SFTP, web, carpetas privadas cifradas y gestor de contraseñas compatible con Bitwarden, sin ningún PC encendido.**
 
 ![Versión](https://img.shields.io/badge/versión-0.12.1-2156d6)
