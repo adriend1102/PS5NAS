@@ -31,6 +31,25 @@ nav button.on{background:var(--chip);color:var(--ink);font-weight:600}
 .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:var(--danger);color:#fff;
   font-size:11px;font-weight:700;line-height:18px;text-align:center;margin-left:4px}
 .who{color:var(--muted);font-size:14px;white-space:nowrap}
+nav button{white-space:nowrap}
+/* Móvil: la cabecera es un carrusel que se desliza de lado (pestañas, idioma,
+   cuenta y salir); la página nunca se hace más ancha que la pantalla. */
+@media (max-width:820px){
+  #v-app>header{gap:6px;padding:8px 10px;overflow-x:auto;overflow-y:hidden;
+    overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:10px;scrollbar-width:none;
+    -webkit-overflow-scrolling:touch}
+  #v-app>header::-webkit-scrollbar{display:none}
+  #v-app>header>*{flex:none;scroll-snap-align:start}
+  #v-app>header nav{flex:none;gap:2px}
+  #v-app>header nav button{padding:8px 10px}
+  #v-app>header .btn{white-space:nowrap}
+  #v-app>header.more-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);
+    mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
+  #v-app>header.more-l{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px);
+    mask-image:linear-gradient(to right,transparent,#000 32px)}
+  #v-app>header.more-l.more-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent);
+    mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
+}
 main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .pad{padding:18px}
@@ -1348,9 +1367,24 @@ function startApp(){
 
 $$("nav button").forEach(b => b.onclick = () => openTab(b.dataset.tab));
 let TAB = "files";
+function hdrFade(){
+  const h = $("#v-app > header");
+  if (!h) return;
+  const rest = h.scrollWidth - h.clientWidth - h.scrollLeft;
+  h.classList.toggle("more-l", h.scrollLeft > 4);
+  h.classList.toggle("more-r", rest > 4);
+}
+$("#v-app > header").addEventListener("scroll", hdrFade, {passive: true});
+window.addEventListener("resize", hdrFade);
 function openTab(t){
   TAB = t;
   $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  const onb = $("nav button.on");
+  if (onb && matchMedia("(max-width:820px)").matches) {
+    const h = $("#v-app > header");
+    h.scrollTo({left: Math.max(0, onb.offsetLeft - (h.clientWidth - onb.offsetWidth) / 2), behavior: "smooth"});
+  }
+  setTimeout(hdrFade, 400);
   for (const s of ["files","pw","apps","users","spotify","system","settings"]) $("#t-"+s).classList.toggle("hidden", s !== t);
   if (t === "apps") loadLinks();
   clearTimeout(SPT);
