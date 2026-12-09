@@ -1,5 +1,7 @@
 # PS5NAS
 
+**Español · [English](GUIDE.md)**
+
 <img src="../app/sce_sys/icon0.png" width="128" align="right" alt="">
 
 Servidor de archivos **multiusuario** que corre directamente en una PS5 con
@@ -301,6 +303,13 @@ las de la primera vez) con el script nuevo; hasta entonces, esas apps
 simplemente no se publican. En ese equipo, permite en su cortafuegos el puerto
 para las conexiones que llegan por Tailscale.
 
+Las apps que ya tienen su propio inicio de sesión (p. ej. Jellyfin y sus apps
+de móvil y TV, que no pueden pasar por el login web de PS5NAS) se pueden
+publicar **sin el inicio de sesión de PS5NAS** desde los ajustes de la app.
+Entonces cualquiera en internet verá la página de inicio de sesión de esa app,
+y el permiso por usuarios de PS5NAS no se aplica desde fuera. Puedes volver a
+activar el inicio de sesión de PS5NAS cuando quieras.
+
 Detalles: el servidor pregunta a PS5NAS cada minuto qué publicar
 (`/api/gate/routes`) y, antes de abrir cada app, si la sesión tiene permiso
 (`/api/gate`). Ambas cosas solo responden con la clave de la pasarela. Para
@@ -519,14 +528,16 @@ la cuenta antes de esta versión, pulsa **Volver a conectar** una vez.
 ### Conectar la cuenta
 
 1. En <https://developer.spotify.com/dashboard> crea una app con **Web API** y
-   añade esta *Redirect URI* exacta: `http://127.0.0.1:8888/callback`.
+   añade esta *Redirect URI* exacta: `http://127.0.0.1:8888/callback`. Si usas
+   el acceso desde internet (pasarela), añade también `https://TUNOMBRE.duckdns.org/spotify/callback`.
    No necesitas el *Client Secret* (se usa OAuth con PKCE).
    En modo desarrollo, tu cuenta tiene que estar en *User Management* y el
    dueño de la app necesita **Premium**.
 2. En el panel: **Spotify → Ajustes**, pega el *Client ID*, elige desde qué
    mes quieres playlists y guarda.
-3. Pulsa **Conectar con Spotify** y acepta. El navegador terminará en una
-   página que no carga (`127.0.0.1:8888/callback?code=…`): copia esa dirección
+3. Pulsa **Conectar con Spotify** y acepta. Con el acceso desde internet
+   activado, Spotify te devuelve a PS5NAS y la conexión termina sola. Si no, el
+   navegador terminará en una página que no carga (`127.0.0.1:8888/callback?code=…`): copia esa dirección
    completa y pégala en el panel.
 
 El permiso de Spotify caduca a los ~6 meses; el panel muestra la fecha y la

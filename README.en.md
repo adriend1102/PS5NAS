@@ -60,7 +60,7 @@ Prefer no app? Send `ps5nas.elf` to port 9021.
 
 ## 📖 Documentation
 
-The full guide (password manager and Bitwarden, Tailscale, recovery email, encrypted folders, security, building and configuration format) is in **[docs/GUIA.md](docs/GUIA.md)** (Spanish).
+The full guide (password manager and Bitwarden, Tailscale, recovery email, encrypted folders, security, building and configuration format) is in **[docs/GUIDE.md](docs/GUIDE.md)**.
 
 ## 🛠️ Build
 
